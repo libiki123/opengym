@@ -949,3 +949,8 @@ h4.sec{
 .setprev .down{color:var(--orange);font-weight:600}
 /* a set's weight/reps raised above last session */
 .stp .val.inc, .stp .val.inc input{color:var(--green);font-weight:700}
+/* smooth minimize/expand of the exercise preview */
+.exmedia img{transition:height .35s cubic-bezier(.4,0,.2,1)}
+.exmedia .gifhint{animation:fadein .3s ease}
+@keyframes fadein{from{opacity:0}to{opacity:1}}
+@media (prefers-reduced-motion: reduce){.exmedia img{transition:none}.exmedia .gifhint{animation:none}}
