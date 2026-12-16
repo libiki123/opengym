@@ -533,7 +533,7 @@ h4.sec{
 .workout-ex-toggle>.icn{font-size:14px;color:var(--label-2)}
 .workout-ex-chevron{transition:transform .2s var(--ease)}
 .workout-ex-chevron.expanded{transform:rotate(180deg)}
-.workout-ex-panel{display:grid;grid-template-rows:0fr;opacity:0;transition:grid-template-rows .2s var(--ease),opacity .2s var(--ease)}
+.workout-ex-panel{display:grid;grid-template-rows:0fr;opacity:0;transition:grid-template-rows .45s cubic-bezier(.4,0,.2,1),opacity .35s ease}
 .workout-ex-panel.expanded{grid-template-rows:1fr;opacity:1}
 .workout-ex-panel-inner{min-height:0;overflow:hidden}
 .workout-ex-number{display:flex;align-items:center;justify-content:center;flex:none;width:28px;height:28px;border-radius:50%;background:var(--surface-2);font-size:13px}

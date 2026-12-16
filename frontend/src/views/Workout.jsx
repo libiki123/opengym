@@ -170,7 +170,7 @@ function ExercisePanel({ id, open, children }) {
       frame = requestAnimationFrame(() => { nextFrame = requestAnimationFrame(() => setExpanded(true)) })
     } else {
       setExpanded(false)
-      timer = setTimeout(() => setMounted(false), 220)
+      timer = setTimeout(() => setMounted(false), 480)
     }
     return () => { cancelAnimationFrame(frame); cancelAnimationFrame(nextFrame); clearTimeout(timer) }
   }, [open])
@@ -263,16 +263,21 @@ function ActiveWorkout() {
   // Wait for weight confirmation (including swipe/backdrop dismissal) before moving the page.
   useEffect(() => {
     if (!pending || sheetCount) return
-    const active = useStore.getState().S.active
-    setPending(null)
-    if (active?.id !== pending.sessionId || !exerciseDone(active.entries[pending.idx])) return
-    const next = nextUnfinished(active.entries, pending.idx)
-    setCollapsed(closed => { const changed = new Set(closed); changed.add(pending.idx); if (next >= 0) changed.delete(next); return changed })
-    if (workoutDone(active)) { workoutCompleteSheet(active.id); return }
-    if (next >= 0) {
-      update(s => { if (s.active?.id === active.id) s.active.cur = next })
-      setScrollTo({ sessionId: active.id, idx: next })
-    }
+    // Hold the finished exercise open for 2s so you can see the result (or untick a set),
+    // then close it smoothly and move on.
+    const timer = setTimeout(() => {
+      const active = useStore.getState().S.active
+      setPending(null)
+      if (active?.id !== pending.sessionId || !exerciseDone(active.entries[pending.idx])) return
+      const next = nextUnfinished(active.entries, pending.idx)
+      setCollapsed(closed => { const changed = new Set(closed); changed.add(pending.idx); if (next >= 0) changed.delete(next); return changed })
+      if (workoutDone(active)) { workoutCompleteSheet(active.id); return }
+      if (next >= 0) {
+        update(s => { if (s.active?.id === active.id) s.active.cur = next })
+        setScrollTo({ sessionId: active.id, idx: next })
+      }
+    }, 2000)
+    return () => clearTimeout(timer)
   }, [pending, sheetCount])
 
   useEffect(() => {
@@ -286,7 +291,7 @@ function ActiveWorkout() {
       if (useStore.getState().S.active?.id !== scrollTo.sessionId) return
       card?.scrollIntoView({ behavior: reduced ? 'instant' : 'smooth', block: 'start' })
       setScrollTo(null)
-    }) }, reduced ? 0 : 220)
+    }) }, reduced ? 0 : 480)
     return () => { clearTimeout(timer); cancelAnimationFrame(frame) }
   }, [scrollTo, sheetCount])
 
