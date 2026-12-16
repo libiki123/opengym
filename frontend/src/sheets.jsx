@@ -882,6 +882,13 @@ function TopWeight({ entryIdx, sessionId, close }) {
   const prevBest = entry ? Math.max((st.exWeights[entry.id] || {}).w || 0, bestWeightFor(st, entry.id)) : 0
   const [v, setV] = useState(entry ? (Math.max(maxSet, prevBest) || entry.target.weight || 0) : 0)
   useEffect(() => { if (!entry) close() }, [!entry])
+  // Auto-save the suggested weight and close after 2s without interaction; any touch,
+  // key or edit inside the sheet restarts the countdown.
+  const idle = useRef(null)
+  const commitRef = useRef(null)
+  const poke = () => { clearTimeout(idle.current); idle.current = setTimeout(() => commitRef.current?.(), 2000) }
+  useEffect(() => { poke(); return () => clearTimeout(idle.current) }, [])
+  useEffect(() => { poke() }, [v])
 
   const units = supersetUnits(A ? A.entries : [])
   const unit = entry ? unitOf(units, entryIdx) : []
@@ -899,7 +906,8 @@ function TopWeight({ entryIdx, sessionId, close }) {
     })
     close()
   }
-  return <>
+  commitRef.current = commit
+  return <div onPointerDown={poke} onKeyDown={poke} onFocus={poke} onWheel={poke}>
     <h3 className="capitalize row" style={{ gap: 8 }}><Icon name="checkCircle" style={{ color: 'var(--acc)' }} />{t('{0} done', ex.n)}</h3>
     <div className="muted small">{t('Confirm the weight you worked with — your highest becomes the default next time.')}{!unitDone && unit.length > 1 ? ' ' + t('Then finish the superset partner.') : ''}</div>
     <WeightInput value={v} setValue={setV} unit={st.unit} />
@@ -907,7 +915,7 @@ function TopWeight({ entryIdx, sessionId, close }) {
     {prevBest > 0 ? <div className="small dim" style={{ textAlign: 'center', marginBottom: 12 }}>{t('Previous best:')} {fmtNum(prevBest)} {st.unit}{maxSet > prevBest && <span style={{ color: 'var(--yellow)' }}> — {t('new record!')}</span>}</div> : <div style={{ height: 4 }} />}
     <Button variant="primary" onClick={commit}>{workoutDone(A) ? t('Save') : t('Save & continue')}</Button>
     <div style={{ height: 8 }} /><Button variant="ghost" className="dim" onClick={close}>{t('Just close')}</Button>
-  </>
+  </div>
 }
 export const topWeightSheet = entryIdx => {
   const sessionId = S().active?.id
