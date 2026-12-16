@@ -4,6 +4,7 @@ import { localTZ } from '../lib/format.js'
 import { registerCustom } from '../lib/exercises.js'
 import { DEMO, DEMO_SEEDED } from '../lib/demo.js'
 import { MOBILE, nativeLoad, nativeSave, syncReminder } from '../lib/mobile.js'
+import { ghEnabled, ghPull, ghPush } from '../lib/gistSync.js'
 
 const KEY = 'gym_state_v1'
 export const DEF = {
@@ -36,6 +37,7 @@ const hasData = st => !!((st.workouts || []).length || (st.routines || []).lengt
 export const useStore = create((set, get) => {
   let pushTm = null
   let saveTm = null
+  let ghTm = null
 
   // Mobile build: mirror the state into a file in the app's data directory (survives WebView
   // storage eviction) and keep the native reminder schedule in step with the weekly plan.
@@ -53,6 +55,11 @@ export const useStore = create((set, get) => {
     if (push && get().user) {
       clearTimeout(pushTm)
       pushTm = setTimeout(() => get().pushState(), 1500)
+    }
+    if (push && !get().user && !MOBILE && ghEnabled()) {
+      localStorage.setItem('gym_gh_dirty', '1')
+      clearTimeout(ghTm)
+      ghTm = setTimeout(() => get().ghPushState(), 1500)
     }
   }
 
@@ -76,6 +83,7 @@ export const useStore = create((set, get) => {
       saveTm = null
       nativeSave(get().S)
     }
+    if (ghTm) { clearTimeout(ghTm); ghTm = null; get().ghPushState() }
     if (pushTm) {
       clearTimeout(pushTm)
       pushTm = null
@@ -138,6 +146,33 @@ export const useStore = create((set, get) => {
       } catch (e) { /* offline — keep local */ }
     },
 
+    // GitHub Gist sync (free, serverless): same newest-wins rules as the server sync above.
+    ghStatus: null,   // null | 'ok' | 'syncing' | error message
+    async ghPushState() {
+      if (!ghEnabled()) return
+      clearTimeout(ghTm); ghTm = null
+      try { await ghPush(get().S); localStorage.removeItem('gym_gh_dirty'); set({ ghStatus: 'ok' }) }
+      catch (e) { set({ ghStatus: e.message }) }
+    },
+    async ghPullState(preferRemote = false) {
+      if (!ghEnabled()) return
+      set({ ghStatus: 'syncing' })
+      try {
+        const state = await ghPull()
+        const S = get().S
+        const dirty = localStorage.getItem('gym_gh_dirty') === '1'
+        if (state && (preferRemote || !hasData(S) || ((state._ts || 0) >= (S._ts || 0) && !dirty))) {
+          const active = S.active
+          const next = Object.assign(clone(DEF), state)
+          if (active && !next.active) next.active = active
+          registerCustom(next.customEx)
+          localStorage.setItem(KEY, JSON.stringify(next))   // keep the remote _ts
+          set({ S: next, ghStatus: 'ok' })
+          localStorage.removeItem('gym_gh_dirty')
+        } else { await get().ghPushState() }
+      } catch (e) { set({ ghStatus: e.message }) }
+    },
+
     async signOut() {
       try { await get().pushState(); await api('/api/logout', { method: 'POST', body: '{}' }) } catch (e) { /* */ }
       clearLocalSession()
@@ -187,6 +222,7 @@ export const useStore = create((set, get) => {
         }
         get().setGuest(true)
         set({ ready: true })
+        get().ghPullState()
         return
       }
       // Instance capabilities are public and needed whether or not anyone is signed in.
@@ -205,6 +241,7 @@ export const useStore = create((set, get) => {
         if (e.status === 401) get().setUser(null)
       }
       set({ ready: true })
+      if (!get().user) get().ghPullState()
     }
   }
 })

@@ -14,6 +14,7 @@ import { loadStarterPlan, confirmSheet, importFromApp } from '../sheets.jsx'
 import { coachAvailable, hasConsent } from '../lib/coach.js'
 import { forgetCoach } from '../lib/coach-api.js'
 import { validBackup } from '../lib/backup.js'
+import { ghEnabled, ghConnect, ghDisconnect } from '../lib/gistSync.js'
 import Icon from '../components/Icon.jsx'
 import { Section, Row, SelectRow, Switch, Segmented, Button, TextField } from '../components/ui.jsx'
 
@@ -102,6 +103,9 @@ export default function Settings() {
       )}
     </Section>
     {!user && !DEMO && !MOBILE && <p className="sect-f" style={{ marginTop: -18, marginBottom: 22 }}>{t('Guest mode — data lives only in this browser.')}</p>}
+
+    {/* ---------- free sync via a private GitHub Gist (no server needed) ---------- */}
+    {!user && !MOBILE && <GistSync />}
 
     {/* ---------- general ---------- */}
     <Section title={t('General')} footer={t('Note: switching units only changes the label — logged numbers are not converted.')}>
@@ -361,4 +365,45 @@ function RegisterInline({ close, setUser, pushState, pullState, toast }) {
     <TextField ref={nameRef} placeholder={t('Your name')} maxLength={40} />
     <div style={{ height: 12 }} /><Button variant="primary" onClick={go}>{t('Create passkey')}</Button>
   </>
+}
+
+function GistSync() {
+  const ghStatus = useStore(s => s.ghStatus)
+  const { ghPullState } = useStore()
+  const toast = useUI(s => s.toast)
+  const [on, setOn] = useState(ghEnabled())
+  const [busy, setBusy] = useState(false)
+  const ref = useRef(null)
+
+  const connect = async () => {
+    const token = ref.current.value.trim()
+    if (!token) return
+    setBusy(true)
+    try {
+      await ghConnect(token)
+      setOn(true)
+      // Another device may already have data there — that copy wins on first connect.
+      await ghPullState(true)
+      toast(t('Synced with GitHub'))
+    } catch (e) { toast(e.message) }
+    setBusy(false)
+  }
+
+  const footer = on
+    ? (ghStatus === 'syncing' ? t('Syncing…') : ghStatus && ghStatus !== 'ok' ? ghStatus : t('Changes sync automatically. Use the same token on your other devices.'))
+    : t('Free: your data is saved in a private GitHub Gist. Create a token at github.com/settings/tokens (classic) with only the “gist” scope, then paste it here on each device.')
+
+  return <Section title={t('Sync with GitHub')} footer={footer}>
+    {on ? <>
+      <Row icon="reset" iconTint="var(--acc)" title={t('Sync now')} accessory="chevron" onClick={() => ghPullState()} />
+      <Row icon="signOut" iconTint="var(--red)" title={t('Disconnect GitHub')} danger
+        onClick={() => { ghDisconnect(); setOn(false); toast(t('GitHub sync off')) }} />
+    </> : <div style={{ padding: 12 }}>
+      <TextField ref={ref} type="password" placeholder="ghp_…" autoComplete="off" />
+      <div style={{ height: 10 }} />
+      <Button variant="primary" disabled={busy} onClick={connect}>{busy ? t('Connecting…') : t('Connect')}</Button>
+      <div style={{ height: 6 }} />
+      <Button size="sm" onClick={() => window.open('https://github.com/settings/tokens/new?scopes=gist&description=openGym%20sync', '_blank', 'noopener')}>{t('Create token on GitHub')}</Button>
+    </div>}
+  </Section>
 }
