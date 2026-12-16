@@ -187,16 +187,20 @@ export default function Settings() {
     </Section>
 
     {/* ---------- data: fill it, bring things over, back it up, wipe it ---------- */}
-    <Section title={t('Data')}>
+    <Section title={t('Plans')} footer={t('Plan files hold routines only — no workouts or body weight.')}>
       <Row icon="sparkles" iconTint="var(--acc)" title={t('Load starter plan (PPL)')} accessory="chevron" onClick={loadStarterPlan} />
       <Row icon="folder" iconTint="var(--indigo)" title={t('Import a plan file')} subtitle={t('A plan a friend sent you')} accessory="chevron" onClick={() => planRef.current.click()} />
       <Row icon="upload" iconTint="var(--indigo)" title={t('Export plan file')} subtitle={t('Routines only — share with a friend')} accessory="chevron" onClick={exportPlanFile} />
       {!MOBILE && <Row icon="download" iconTint="var(--indigo)" title={t('Print / Save as PDF')} accessory="chevron" onClick={printPlanFile} />}
+    </Section>
+    <Section title={t('Backup & import')} footer={t('A backup holds everything: plan, workouts, body weight and settings.')}>
+      <Row icon="download" iconTint="var(--blue)" title={t('Export backup (JSON)')} accessory="chevron" onClick={doExport} />
+      <Row icon="upload" iconTint="var(--blue)" title={t('Import backup')} accessory="chevron" onClick={() => fileRef.current.click()} />
       <Row icon="shuffle" iconTint="var(--teal)" title={t('Import from another app')}
         subtitle={t('FitNotes, Strong, Hevy — or body weight from Apple Health')}
         accessory="chevron" onClick={() => importRef.current.click()} />
-      <Row icon="upload" iconTint="var(--blue)" title={t('Import backup')} accessory="chevron" onClick={() => fileRef.current.click()} />
-      <Row icon="download" iconTint="var(--blue)" title={t('Export backup (JSON)')} accessory="chevron" onClick={doExport} />
+    </Section>
+    <Section title={t('Danger zone')}>
       {/* Also drops anything the Coach is holding server-side: a wipe that leaves a pending
           proposal on the server behind would be a wipe in name only. */}
       <Row icon="trash" iconTint="var(--red)" title={t('Reset everything')} danger onClick={() => confirmSheet({ title: t('Reset everything?'), message: t('Deletes your plan, workouts and body weight on this device. This cannot be undone.'), confirmText: t('Delete everything'), danger: true, onConfirm: () => { if (user) forgetCoach().catch(() => {}); replaceState(JSON.parse(JSON.stringify(DEF)), true); nav('/home'); toast(t('All data reset')) } })} />
