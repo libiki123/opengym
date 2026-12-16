@@ -260,6 +260,25 @@ function ActiveWorkout() {
     if (exJustDone) setPending({ sessionId: A.id, idx })
   }
 
+  // Any finished exercise left open closes itself after 5s without a touch or key press.
+  useEffect(() => {
+    let timer
+    const closeDone = () => {
+      const A2 = useStore.getState().S.active
+      if (!A2) return
+      setCollapsed(closed => {
+        const open = A2.entries.flatMap((e, i) => exerciseDone(e) && !closed.has(i) ? [i] : [])
+        if (!open.length) return closed
+        const changed = new Set(closed); open.forEach(i => changed.add(i)); return changed
+      })
+    }
+    const poke = () => { clearTimeout(timer); timer = setTimeout(closeDone, 5000) }
+    poke()
+    const evs = ['pointerdown', 'keydown', 'input']
+    evs.forEach(e => document.addEventListener(e, poke, true))
+    return () => { clearTimeout(timer); evs.forEach(e => document.removeEventListener(e, poke, true)) }
+  }, [])
+
   // Wait for weight confirmation (including swipe/backdrop dismissal) before moving the page.
   useEffect(() => {
     if (!pending || sheetCount) return
