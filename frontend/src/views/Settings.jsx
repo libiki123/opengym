@@ -372,7 +372,7 @@ function RegisterInline({ close, setUser, pushState, pullState, toast }) {
 
 function GistSync() {
   const ghStatus = useStore(s => s.ghStatus)
-  const { ghPullState } = useStore()
+  const { ghPullState, ghPushState } = useStore()
   const toast = useUI(s => s.toast)
   const [on, setOn] = useState(ghEnabled())
   const [busy, setBusy] = useState(false)
@@ -398,7 +398,12 @@ function GistSync() {
 
   return <Section title={t('Sync with GitHub')} footer={footer}>
     {on ? <>
-      <Row icon="reset" iconTint="var(--acc)" title={t('Sync now')} accessory="chevron" onClick={() => ghPullState()} />
+      <Row icon="download" iconTint="var(--acc)" title={t('Get latest from GitHub')} subtitle={t('Replace this device’s data with the GitHub copy')} accessory="chevron"
+        onClick={() => confirmSheet({ title: t('Replace this device’s data?'), message: t('Your plan, workouts and settings on this device will be overwritten with the copy saved on GitHub.'), confirmText: t('Get latest'), danger: true,
+          onConfirm: async () => { await ghPullState(true); const st = useStore.getState().ghStatus; toast(st === 'ok' ? t('Updated from GitHub') : st) } })} />
+      <Row icon="upload" iconTint="var(--blue)" title={t('Upload this device to GitHub')} subtitle={t('Replace the GitHub copy with this device’s data')} accessory="chevron"
+        onClick={() => confirmSheet({ title: t('Overwrite the GitHub copy?'), message: t('The data saved on GitHub will be replaced with what is on this device. Your other devices will get it next time they sync.'), confirmText: t('Upload'), danger: true,
+          onConfirm: async () => { await ghPushState(); const st = useStore.getState().ghStatus; toast(st === 'ok' ? t('Uploaded to GitHub') : st) } })} />
       <Row icon="signOut" iconTint="var(--red)" title={t('Disconnect GitHub')} danger
         onClick={() => { ghDisconnect(); setOn(false); toast(t('GitHub sync off')) }} />
     </> : <div style={{ padding: 12 }}>

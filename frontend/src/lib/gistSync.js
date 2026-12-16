@@ -11,14 +11,15 @@ export const ghToken = () => localStorage.getItem(TOKEN) || ''
 export const ghEnabled = () => !!ghToken()
 
 async function gh(path, opts = {}) {
-  const res = await fetch(API + path, {
+  let res
+  try { res = await fetch(API + path, {
     ...opts,
     headers: {
       Accept: 'application/vnd.github+json',
       Authorization: `Bearer ${ghToken()}`,
       ...(opts.body ? { 'Content-Type': 'application/json' } : {})
     }
-  })
+  }) } catch (e) { throw new Error('Can’t reach GitHub — are you offline? Changes are kept on this device.') }
   if (!res.ok) {
     const err = new Error(res.status === 401 ? 'Invalid GitHub token' : `GitHub error ${res.status}`)
     err.status = res.status
