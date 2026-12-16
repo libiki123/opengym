@@ -10,7 +10,7 @@ import { beep, vibrate } from '../lib/sound.js'
 import { t } from '../lib/i18n.js'
 import { api } from '../lib/api.js'
 import Media from '../components/Media.jsx'
-import { startFlow, exercisePicker, exConfigSheet, exerciseDetailSheet, topWeightSheet, finishWorkout, workoutCompleteSheet, confirmSheet } from '../sheets.jsx'
+import { startFlow, exercisePicker, exConfigSheet, exerciseDetailSheet, finishWorkout, workoutCompleteSheet, confirmSheet } from '../sheets.jsx'
 import Icon from '../components/Icon.jsx'
 import { Button, Check, NumberField } from '../components/ui.jsx'
 import { nextPrescription, applyPrescription } from '../lib/progression.js'
@@ -221,7 +221,6 @@ function ActiveWorkout() {
       if (restAfterSet(useStore.getState().S.active.entries, idx) === 'stop') stopRest()
       setPending({ sessionId: A.id, idx })
     }
-    if (askTop) topWeightSheet(idx)
   }
 
   // A timed set is held, not typed. The work timer records what was actually held — an early
@@ -259,7 +258,6 @@ function ActiveWorkout() {
     if (rest === 'start') startRest(seconds)
     else if (rest === 'stop') stopRest()
     if (exJustDone) setPending({ sessionId: A.id, idx })
-    if (askTop) topWeightSheet(idx)
   }
 
   // Wait for weight confirmation (including swipe/backdrop dismissal) before moving the page.
