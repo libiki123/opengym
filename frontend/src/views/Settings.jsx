@@ -10,7 +10,7 @@ import { wakeLockSupported } from '../lib/wakelock.js'
 import { t, LANGS, INSTR_LANGS } from '../lib/i18n.js'
 import { DEMO, REPO } from '../lib/demo.js'
 import { MOBILE, shareExport, syncReminder } from '../lib/mobile.js'
-import { loadStarterPlan, confirmSheet, importFromApp, planToolsSheet } from '../sheets.jsx'
+import { loadStarterPlan, confirmSheet, importFromApp, exportPlanFile, printPlanFile, importPlanFile } from '../sheets.jsx'
 import { coachAvailable, hasConsent } from '../lib/coach.js'
 import { forgetCoach } from '../lib/coach-api.js'
 import { validBackup } from '../lib/backup.js'
@@ -27,6 +27,7 @@ export default function Settings() {
   const toast = useUI(s => s.toast)
   const fileRef = useRef(null)
   const importRef = useRef(null)
+  const planRef = useRef(null)
   const wakeOK = wakeLockSupported()
 
   const doExport = async () => {
@@ -188,7 +189,9 @@ export default function Settings() {
     {/* ---------- data: fill it, bring things over, back it up, wipe it ---------- */}
     <Section title={t('Data')}>
       <Row icon="sparkles" iconTint="var(--acc)" title={t('Load starter plan (PPL)')} accessory="chevron" onClick={loadStarterPlan} />
-      <Row icon="clipboard" iconTint="var(--indigo)" title={t('Import or share a plan')} subtitle={t('Plan files from friends, or export yours')} accessory="chevron" onClick={planToolsSheet} />
+      <Row icon="folder" iconTint="var(--indigo)" title={t('Import a plan file')} subtitle={t('A plan a friend sent you')} accessory="chevron" onClick={() => planRef.current.click()} />
+      <Row icon="upload" iconTint="var(--indigo)" title={t('Export plan file')} subtitle={t('Routines only — share with a friend')} accessory="chevron" onClick={exportPlanFile} />
+      {!MOBILE && <Row icon="download" iconTint="var(--indigo)" title={t('Print / Save as PDF')} accessory="chevron" onClick={printPlanFile} />}
       <Row icon="shuffle" iconTint="var(--teal)" title={t('Import from another app')}
         subtitle={t('FitNotes, Strong, Hevy — or body weight from Apple Health')}
         accessory="chevron" onClick={() => importRef.current.click()} />
@@ -198,6 +201,7 @@ export default function Settings() {
           proposal on the server behind would be a wipe in name only. */}
       <Row icon="trash" iconTint="var(--red)" title={t('Reset everything')} danger onClick={() => confirmSheet({ title: t('Reset everything?'), message: t('Deletes your plan, workouts and body weight on this device. This cannot be undone.'), confirmText: t('Delete everything'), danger: true, onConfirm: () => { if (user) forgetCoach().catch(() => {}); replaceState(JSON.parse(JSON.stringify(DEF)), true); nav('/home'); toast(t('All data reset')) } })} />
     </Section>
+    <input ref={planRef} type="file" accept="application/json,.json" style={{ display: 'none' }} onChange={ev => { importPlanFile(ev.target.files[0]); ev.target.value = '' }} />
     <input ref={fileRef} type="file" accept=".json,application/json" style={{ display: 'none' }} onChange={doImport} />
     {/* Reset after reading so picking the same file twice still fires onChange. */}
     <input ref={importRef} type="file" accept=".csv,.xml,text/csv,text/xml" style={{ display: 'none' }}
