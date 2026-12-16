@@ -7,7 +7,7 @@ import { ACCENTS } from './lib/format.js'
 import { setLang, useLang } from './lib/i18n.js'
 import { setNav } from './lib/nav.js'
 import { useWakeLock } from './lib/wakelock.js'
-import { startFlow } from './sheets.jsx'
+import { startFlow, autoFinishStale } from './sheets.jsx'
 import Icon from './components/Icon.jsx'
 import TabBar from './components/TabBar.jsx'
 import ErrorBoundary from './components/ErrorBoundary.jsx'
@@ -50,6 +50,15 @@ function Shell() {
   useEffect(() => { document.documentElement.lang = S.lang || 'en' }, [langV, S.lang])
   // every tab/route change starts at the top of the page
   useEffect(() => { window.scrollTo(0, 0) }, [loc.pathname])
+  // Close a workout left running for 3+ hours — on load, every minute, and on returning to the app.
+  useEffect(() => {
+    if (!ready) return
+    autoFinishStale()
+    const iv = setInterval(autoFinishStale, 60000)
+    const vis = () => { if (document.visibilityState === 'visible') autoFinishStale() }
+    document.addEventListener('visibilitychange', vis)
+    return () => { clearInterval(iv); document.removeEventListener('visibilitychange', vis) }
+  }, [ready])
   // bound to the workout, not to the route — checking Stats mid-session keeps the screen on
   useWakeLock(!!S.active && S.keepAwake !== false)
 

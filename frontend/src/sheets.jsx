@@ -1004,7 +1004,22 @@ export function finishWorkout() {
   if (done < total) { confirmSheet({ title: t('Finish early?'), message: t(total - done === 1 ? '{0} set still unchecked. Finish the workout now?' : '{0} sets still unchecked. Finish the workout now?', total - done), confirmText: t('Finish workout'), onConfirm: doFinishWorkout }); return }
   doFinishWorkout()
 }
-function doFinishWorkout() {
+// Forgot to finish? A session left open this long is closed for you, keeping only the sets
+// you checked off (an empty one is simply dropped). Runs on load and every minute.
+export const AUTO_FINISH_MS = 3 * 60 * 60 * 1000
+export function autoFinishStale() {
+  const A = S().active
+  if (!A || !A.start || Date.now() - A.start < AUTO_FINISH_MS) return
+  if (!setsDoneActive(A)) {
+    useUI.getState().stopWork(); useUI.getState().stopRest()
+    update(s => { s.active = null })
+    toast(t('Unfinished workout closed after 3 hours'))
+    return
+  }
+  doFinishWorkout({ silent: true, end: A.start + AUTO_FINISH_MS })
+  toast(t('Workout auto-finished after 3 hours'))
+}
+function doFinishWorkout({ silent = false, end } = {}) {
   const st = S()
   const A = st.active
   if (!A) return
@@ -1020,7 +1035,7 @@ function doFinishWorkout() {
     if (rec && !prs.includes(e.id)) e1prs.push({ id: e.id, ...rec })
   })
   const w = {
-    id: A.id, d: A.d, start: A.start, end: Date.now(), routineId: A.routineId, name: A.name, bw: A.bw,
+    id: A.id, d: A.d, start: A.start, end: end || Date.now(), routineId: A.routineId, name: A.name, bw: A.bw,
     // `target` (what the session prescribed) is kept alongside the sets: without it a
     // finished workout cannot say whether it hit its reps, and a timed session reads back
     // as "0 reps". It is what the progression engine works from.
@@ -1037,6 +1052,7 @@ function doFinishWorkout() {
     s.active = null
   })
   useUI.getState().stopRest()
+  if (silent) return
   beep(snd(), 880, 0.15); beep(snd(), 1100, 0.15, 0.18); beep(snd(), 1320, 0.3, 0.36)
   ui().openSheet(close => <FinishSummary w={w} prs={prs} e1prs={e1prs} close={close} />, { kind: 'center', locked: true })
 }
