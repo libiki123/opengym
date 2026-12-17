@@ -246,6 +246,7 @@ function ActiveWorkout() {
       if (!e?.sets[i]) return
       e.sets[i].done = !e.sets[i].done
       if (e.sets[i].done) {
+        e.sets[i].t = Date.now()   // when it was ticked — dates the workout's real end
         checked = true
         sound = s.sound
         rest = restAfterSet(s.active.entries, idx)
@@ -343,7 +344,7 @@ function ActiveWorkout() {
 
   return <div className="narrow">
     <div className="hdr">
-      <button className="iconbtn" aria-label={t('Discard')} onClick={() => confirmSheet({ title: t('Discard workout?'), message: t('The sets you logged in this session will be lost.'), confirmText: t('Discard'), danger: true, onConfirm: () => { useUI.getState().stopWork(); update(s => { s.active = null }); stopRest(); nav('/home') } })}><Icon name="xmark" /></button>
+      <button className="iconbtn" aria-label={t('Discard')} onClick={() => confirmSheet({ title: t('Discard workout?'), message: t('The sets you logged in this session will be lost.'), confirmText: t('Discard'), danger: true, onConfirm: () => { useUI.getState().stopWork(); update(s => { if (s.active) s._gone = [...(s._gone || []), s.active.id].slice(-200); s.active = null }); stopRest(); nav('/home') } })}><Icon name="xmark" /></button>
       <div style={{ textAlign: 'center' }}><div style={{ fontWeight: 600 }}>{A.name}</div><div className="sub"><Elapsed start={A.start} /> · {t('{0} sets', done + '/' + total)}</div></div>
       <button className="iconbtn" style={{ color: 'var(--acc)' }} aria-label={t('Finish')} onClick={finishWorkout}><Icon name="check" /></button>
     </div>

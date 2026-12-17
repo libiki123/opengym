@@ -21,6 +21,7 @@ import { estimate1RM, best1RM, is1RMRecord, REP_CAP } from './lib/onerm.js'
 import { nextPrescription, applyPrescription, policyFor, defaultIncrement, POLICIES_FOR, POLICY_NAME, POLICY_DESC } from './lib/progression.js'
 import { exerciseDone, workoutDone } from './lib/workout-progress.js'
 import { MOBILE, shareExport } from './lib/mobile.js'
+import { ghEnabled, ghIsMain } from './lib/gistSync.js'
 import { planMove, applyMove, undoMove } from './lib/reschedule.js'
 
 const S = () => useStore.getState().S
@@ -765,7 +766,7 @@ function WorkoutDetail({ w, close }) {
           <div className="ss">{e.sets.filter(s => s.done).map(s => setLabel(e.id, s, e.target)).join('  ·  ') || t('no sets')}</div></div>
       </div>
     })}
-    <Button variant="danger" onClick={() => confirmSheet({ title: t('Delete workout?'), message: t('This removes it from your history for good.'), confirmText: t('Delete'), danger: true, onConfirm: () => { update(s => { s.workouts = s.workouts.filter(x => x.id !== w.id) }); close(); toast(t('Workout deleted')) } })}>{t('Delete workout')}</Button>
+    <Button variant="danger" onClick={() => confirmSheet({ title: t('Delete workout?'), message: t('This removes it from your history for good.'), confirmText: t('Delete'), danger: true, onConfirm: () => { update(s => { s.workouts = s.workouts.filter(x => x.id !== w.id); s._gone = [...(s._gone || []), w.id].slice(-200) }); close(); toast(t('Workout deleted')) } })}>{t('Delete workout')}</Button>
   </>
 }
 export const workoutDetailSheet = w => ui().openSheet(close => <WorkoutDetail w={w} close={close} />)
@@ -993,15 +994,18 @@ export function finishWorkout() {
 // you checked off (an empty one is simply dropped). Runs on load and every minute.
 export const AUTO_FINISH_MS = 3 * 60 * 60 * 1000
 export function autoFinishStale() {
+  if (ghEnabled() && !ghIsMain()) return   // a secondary device leaves this to the main one
   const A = S().active
   if (!A || !A.start || Date.now() - A.start < AUTO_FINISH_MS) return
   if (!setsDoneActive(A)) {
     useUI.getState().stopWork(); useUI.getState().stopRest()
-    update(s => { s.active = null })
+    update(s => { s._gone = [...(s._gone || []), A.id].slice(-200); s.active = null })
     toast(t('Unfinished workout closed after 3 hours'))
     return
   }
-  doFinishWorkout({ silent: true, end: A.start + AUTO_FINISH_MS })
+  // End it at the last set you ticked, not at the 3-hour mark.
+  const lastTick = Math.max(0, ...A.entries.flatMap(e => e.sets.filter(x => x.done && x.t).map(x => x.t)))
+  doFinishWorkout({ silent: true, end: lastTick > A.start ? lastTick : A.start + AUTO_FINISH_MS })
   toast(t('Workout auto-finished after 3 hours'))
 }
 function doFinishWorkout({ silent = false, end } = {}) {

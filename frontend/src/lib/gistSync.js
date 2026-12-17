@@ -9,6 +9,10 @@ const API = 'https://api.github.com'
 
 export const ghToken = () => localStorage.getItem(TOKEN) || ''
 export const ghEnabled = () => !!ghToken()
+// Per-device (never synced): only the main device uploads on its own. Others only download.
+const MAIN = 'gym_gh_main'
+export const ghIsMain = () => localStorage.getItem(MAIN) !== '0'
+export const ghSetMain = on => localStorage.setItem(MAIN, on ? '1' : '0')
 
 async function gh(path, opts = {}) {
   let res

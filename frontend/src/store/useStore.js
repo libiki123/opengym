@@ -4,7 +4,8 @@ import { localTZ } from '../lib/format.js'
 import { registerCustom } from '../lib/exercises.js'
 import { DEMO, DEMO_SEEDED } from '../lib/demo.js'
 import { MOBILE, nativeLoad, nativeSave, syncReminder } from '../lib/mobile.js'
-import { ghEnabled, ghPull, ghPush } from '../lib/gistSync.js'
+import { ghEnabled, ghIsMain, ghPull, ghPush } from '../lib/gistSync.js'
+import { mergeStates, sameState } from '../lib/syncMerge.js'
 
 const KEY = 'gym_state_v1'
 export const DEF = {
@@ -56,7 +57,7 @@ export const useStore = create((set, get) => {
       clearTimeout(pushTm)
       pushTm = setTimeout(() => get().pushState(), 1500)
     }
-    if (push && !get().user && !MOBILE && ghEnabled()) {
+    if (push && !get().user && !MOBILE && ghEnabled() && ghIsMain()) {
       localStorage.setItem('gym_gh_dirty', '1')
       clearTimeout(ghTm)
       ghTm = setTimeout(() => get().ghPushState(), 1500)
@@ -148,30 +149,34 @@ export const useStore = create((set, get) => {
 
     // GitHub Gist sync (free, serverless): same newest-wins rules as the server sync above.
     ghStatus: null,   // null | 'ok' | 'syncing' | error message
-    async ghPushState() {
+    // Every sync is fetch → merge → upload, so two devices can never wipe each other's workouts.
+    // replace=true (Settings → "Get latest") takes the GitHub copy as-is instead of merging.
+    async ghSync({ replace = false, upload = false, manual = false } = {}) {
       if (!ghEnabled()) return
       clearTimeout(ghTm); ghTm = null
-      try { await ghPush(get().S); localStorage.removeItem('gym_gh_dirty'); set({ ghStatus: 'ok' }) }
-      catch (e) { set({ ghStatus: e.message }) }
-    },
-    async ghPullState(preferRemote = false) {
-      if (!ghEnabled()) return
       set({ ghStatus: 'syncing' })
       try {
-        const state = await ghPull()
-        const S = get().S
-        const dirty = localStorage.getItem('gym_gh_dirty') === '1'
-        if (state && (preferRemote || !hasData(S) || ((state._ts || 0) >= (S._ts || 0) && !dirty))) {
-          const active = S.active
-          const next = Object.assign(clone(DEF), state)
-          if (active && !next.active) next.active = active
+        const remote = await ghPull()
+        const local = get().S
+        let next
+        if (replace && remote) next = remote
+        else if (upload || !remote) next = local
+        else next = mergeStates(local, remote)
+        next = Object.assign(clone(DEF), next)
+        if (!sameState(next, local)) {
           registerCustom(next.customEx)
-          localStorage.setItem(KEY, JSON.stringify(next))   // keep the remote _ts
-          set({ S: next, ghStatus: 'ok' })
-          localStorage.removeItem('gym_gh_dirty')
-        } else { await get().ghPushState() }
+          localStorage.setItem(KEY, JSON.stringify(next))
+          set({ S: next })
+        }
+        // A secondary device never uploads by itself — only when you tap Upload.
+        const mayPush = upload || manual || ghIsMain()
+        if (mayPush && (!remote || !sameState(next, Object.assign(clone(DEF), remote)))) await ghPush(next)
+        localStorage.removeItem('gym_gh_dirty')
+        set({ ghStatus: 'ok' })
       } catch (e) { set({ ghStatus: e.message }) }
     },
+    ghPushState(force = false) { return get().ghSync({ upload: force }) },
+    ghPullState(replace = false) { return get().ghSync({ replace, manual: replace }) },
 
     async signOut() {
       try { await get().pushState(); await api('/api/logout', { method: 'POST', body: '{}' }) } catch (e) { /* */ }
