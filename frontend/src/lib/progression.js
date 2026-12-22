@@ -19,11 +19,11 @@
 import { modeOf } from './history.js'
 import { EXIDX } from './exercises.js'
 
-export const POLICIES = ['off', 'linear', 'greyskull', 'double', 'time']
+export const POLICIES = ['off', 'linear', 'greyskull', 'double', 'allsets', 'time']
 
 // Which policies can sensibly drive which logging mode.
 export const POLICIES_FOR = {
-  reps: ['off', 'linear', 'greyskull', 'double'],
+  reps: ['off', 'linear', 'greyskull', 'double', 'allsets'],
   time: ['off', 'time'],
   cardio: ['off']
 }
@@ -33,6 +33,7 @@ export const POLICY_NAME = {
   linear: 'Linear progression',
   greyskull: 'Greyskull LP',
   double: 'Double progression',
+  allsets: 'All sets first',
   time: 'Add time'
 }
 export const POLICY_DESC = {
@@ -40,12 +41,13 @@ export const POLICY_DESC = {
   linear: 'Hit every rep in every set and the weight goes up. Repeated misses trigger a deload.',
   greyskull: 'Two straight sets plus a final set taken to failure. Beat the target on that set and the weight goes up — double if you double the reps. One failure resets 10 %.',
   double: 'Work up through a rep range at the same weight. Reach the top of the range in every set and the weight goes up, reps back to the bottom.',
+  allsets: 'The weight only goes up once every set reaches its reps in the same session. Until then each set keeps its own weight and adds reps.',
   time: 'Hold every set for the full duration and the target goes up.'
 }
 
 // Sessions of repeated misses before a deload. Greyskull resets on the first failure by
 // design; the general linear policy gives you two more cracks at it first.
-export const DELOAD_AFTER = { linear: 3, greyskull: 1, double: 3, time: 3 }
+export const DELOAD_AFTER = { linear: 3, greyskull: 1, double: 3, allsets: 3, time: 3 }
 const DELOAD_FACTOR = 0.9
 
 // Body parts where a 5 kg jump is normal rather than brutal.
@@ -157,6 +159,7 @@ export function nextPrescription(S, cfg, routine) {
   const unit = S.unit || 'kg'
   const inc = cfg.inc > 0 ? cfg.inc : (mode === 'time' ? DEFAULT_SEC_INCREMENT : defaultIncrement(cfg.id, unit))
   if (policy === 'off') return { policy, kind: 'off' }
+  if (policy === 'allsets') return allSetsPrescription(S, cfg, inc, unit)
 
   const sessions = sessionsFor(S, cfg.id, cfg).filter(s => s.mode === mode)
   const last = sessions[sessions.length - 1]
@@ -228,6 +231,67 @@ export function nextPrescription(S, cfg, routine) {
   return { policy, kind: 'hold', weight: w, why: ['Missed reps last time — same weight again ({0} of {1} to go).', deloadAt - stalls, deloadAt] }
 }
 
+const round2 = v => Math.round(v * 100) / 100
+
+// The next target for one set while the weight is staying put, from every time that set was
+// performed (newest first).
+function buildReps(tries, { top, bottom, inc, unit }) {
+  const { w, r } = tries[0]
+  // Already there: hold it while the other sets catch up.
+  if (r >= top) return { w, r: w > 0 ? top : r, kind: 'hold' }
+  let stalls = 1
+  while (stalls < tries.length && tries[stalls].w === w && tries[stalls - 1].r <= tries[stalls].r) stalls++
+  if (w > 0 && stalls >= DELOAD_AFTER.allsets) {
+    // A big step would turn a 10 % cut on a light dumbbell into half the weight.
+    const dw = deloadTo(w, Math.min(inc, unit === 'lb' ? 5 : 2.5))
+    if (dw < w) return { w: dw, r: bottom, kind: 'deload' }
+  }
+  return { w, r: Math.min(top, Math.max(bottom, r + 1)), kind: 'hold' }
+}
+
+// "All sets first": no weight goes up until every set reached its reps in the same session.
+// Each set keeps its own weight, so a session that ramps up (7.5, 10, 10) stays ramped.
+function allSetsPrescription(S, cfg, inc, unit) {
+  const policy = 'allsets'
+  const top = cfg.reps || 10
+  const bottom = Math.min(cfg.repsMin || Math.max(1, top - 2), top)
+  const past = (S.workouts || [])
+    .map(x => x.entries.find(e => e.id === cfg.id))
+    .filter(e => e && modeOf({ ...(e.target || cfg), id: e.id }) === 'reps' && e.sets.some(s => s.done))
+    .reverse()
+  if (!past.length) return { policy, kind: 'first', why: ['Nothing logged yet — this session sets the baseline.'] }
+
+  const slots = Array.from({ length: Math.max(1, cfg.sets || 1) }, (_, i) => i)
+  const last = past[0].sets
+  if (slots.every(i => last[i] && last[i].done && (last[i].r || 0) >= top)) {
+    // Added as-is rather than snapped to a multiple of the step: with a 5 kg step, 7.5 kg
+    // must become 12.5, not 15. A bodyweight set has no load to add, so it gains a rep.
+    const sets = slots.map(i => (last[i].w > 0
+      ? { w: round2(last[i].w + inc), r: bottom, kind: 'up' }
+      : { w: 0, r: last[i].r + 1, kind: 'up' }))
+    return { policy, kind: 'up', sets, why: sets.some(s => s.w > 0)
+      ? ['Every set reached {0} reps — {1} {2} more.', top, inc, unit]
+      : ['Bodyweight — every set reached {0} reps, so add a rep to each.', top] }
+  }
+
+  // A set skipped last time is judged on the last time it was actually done; one with no
+  // history of its own starts where its nearest neighbour is.
+  const own = slots.map(i => {
+    const tries = past.map(e => e.sets[i]).filter(s => s && s.done).map(s => ({ w: s.w || 0, r: s.r || 0 }))
+    return tries.length ? buildReps(tries, { top, bottom, inc, unit }) : null
+  })
+  const lastDone = last.filter(s => s.done).pop()
+  const sets = own.map((s, i) => {
+    if (s) return s
+    const near = own.slice(0, i).reverse().find(Boolean) || own.slice(i).find(Boolean)
+    return near ? { w: near.w, r: near.r, kind: 'hold' } : { w: lastDone.w || 0, r: bottom, kind: 'hold' }
+  })
+  const down = sets.flatMap((s, i) => (s.kind === 'deload' ? [i + 1] : [])).join(', ')
+  if (down) return { policy, kind: 'deload', sets, why: ['Set {0} stalled {1} sessions — lighter this time, then build back up.', down, DELOAD_AFTER.allsets] }
+  const met = slots.filter(i => last[i] && last[i].done && (last[i].r || 0) >= top).length
+  return { policy, kind: 'hold', sets, why: ['{0} of {1} sets reached {2} reps — same weight until they all do.', met, slots.length, top] }
+}
+
 function doubleStallCount(sessions) {
   let n = 0
   let newer
@@ -247,9 +311,11 @@ function doubleStallCount(sessions) {
  */
 export function applyPrescription(sets, p) {
   if (!p || p.kind === 'off' || p.kind === 'first') return sets
-  return sets.map(s => {
+  return sets.map((s, i) => {
     if (s.done) return s
     const out = { ...s }
+    const own = p.sets && (p.sets[i] || p.sets[p.sets.length - 1])
+    if (own) { out.w = own.w; out.r = own.r; return out }
     if (p.weight != null) out.w = p.weight
     if (p.reps != null) out.r = p.reps
     if (p.sec != null) out.sec = p.sec

@@ -413,3 +413,56 @@ describe('applyPrescription', () => {
     expect(applyPrescription(timed, { kind: 'up', sec: 50 })).toEqual([{ sec: 50, w: 0, done: false }])
   })
 })
+
+describe('all sets first progression', () => {
+  const cfg = { id: LIFT, sets: 3, reps: 12, repsMin: 8, weight: 40, prog: 'allsets', inc: 2.5 }
+  // Sessions oldest first; each is a list of [weight, reps] (null = not ticked).
+  const log = (...sessions) => ({
+    unit: 'kg',
+    workouts: sessions.map((sets, i) => ({
+      d: '2026-01-0' + (i + 1),
+      entries: [{ id: LIFT, target: cfg, sets: sets.map(s => (s ? { w: s[0], r: s[1], done: true } : { w: 0, r: 0, done: false })) }]
+    }))
+  })
+  const next = (S, c = cfg) => nextPrescription(S, c, null)
+  const pairs = p => p.sets.map(s => [s.w, s.r])
+
+  it('holds every weight until all sets reach their reps', () => {
+    const p = next(log([[40, 12], [40, 10], [35, 12]]))
+    expect(pairs(p)).toEqual([[40, 12], [40, 11], [35, 12]])
+    expect(p.kind).toBe('hold')
+    expect(p.why.slice(1)).toEqual([2, 3, 12])
+  })
+  it('then raises every set from its own weight', () => {
+    const p = next(log([[7.5, 12], [10, 12], [10, 13]]))
+    expect(pairs(p)).toEqual([[10, 8], [12.5, 8], [12.5, 8]])
+    expect(p.kind).toBe('up')
+  })
+  it('adds exactly one step to a weight that is not a multiple of it', () => {
+    expect(pairs(next(log([[7.5, 12], [10, 12], [10, 12]]), { ...cfg, inc: 5 }))).toEqual([[12.5, 8], [15, 8], [15, 8]])
+    expect(next(log([[10, 12], [10, 12], [10, 12]]), { ...cfg, inc: 1.25 }).sets[0].w).toBe(11.25)
+  })
+  it('does not go up when a set was skipped, even if it was fine before', () => {
+    const p = next(log([[40, 12], [35, 12], [30, 11]], [[40, 12], null, [30, 12]]))
+    expect(pairs(p)).toEqual([[40, 12], [35, 12], [30, 12]])
+  })
+  it('lightens only the set that stalled, never one waiting at its target', () => {
+    const p = next(log([[40, 9], [30, 12], [30, 8]], [[40, 9], [30, 12], [30, 9]], [[40, 9], [30, 12], [30, 10]]))
+    expect(pairs(p)).toEqual([[35, 8], [30, 12], [30, 11]])
+    expect(p.kind).toBe('deload')
+  })
+  it('does not halve a light weight when the step is large', () => {
+    expect(next(log([[10, 9]], [[10, 9]], [[10, 9]]), { ...cfg, sets: 1, inc: 5 }).sets[0].w).toBe(7.5)
+  })
+  it('starts an added set beside its neighbour', () => {
+    expect(pairs(next(log([[40, 12]]), { ...cfg, sets: 2 }))).toEqual([[40, 12], [40, 12]])
+  })
+  it('progresses bodyweight in reps, also only once every set is there', () => {
+    expect(pairs(next(log([[0, 13], [0, 9], [0, 12]])))).toEqual([[0, 13], [0, 10], [0, 12]])
+    expect(pairs(next(log([[0, 12], [0, 12], [0, 13]])))).toEqual([[0, 13], [0, 13], [0, 14]])
+  })
+  it('is applied to each set separately', () => {
+    const blank = [{ w: 9, r: 9, done: false }, { w: 9, r: 9, done: false }, { w: 9, r: 9, done: false }]
+    expect(applyPrescription(blank, next(log([[40, 12], [40, 10], [35, 12]]))).map(s => [s.w, s.r])).toEqual([[40, 12], [40, 11], [35, 12]])
+  })
+})

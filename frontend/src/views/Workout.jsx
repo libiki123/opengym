@@ -88,9 +88,11 @@ function ExerciseBlock({ entryIdx, compact, onToggle, onField, onAddSet, onRemov
     if (col.eff) return onField(i, col.f, stepEffort(col.eff, s[col.f], dir))
     onField(i, col.f, Math.max(0, Math.round(((s[col.f] || 0) + dir * col.step) * 100) / 100))
   }
+  // Same position last session — by the original numbering, so a skipped set doesn't shift the rest.
+  const prevSet = i => (last && last.all[i]?.done ? last.all[i] : null)
   // Weight/reps raised above the same set last session are coloured so the jump stands out.
   const incOver = (s, i, col) => {
-    const p = !col.eff && last && last.sets[i]
+    const p = !col.eff && prevSet(i)
     return !!p && (s[col.f] || 0) > (p[col.f] || 0)
   }
   // Uses the shared stepper markup so a set row picks up the same control styling
@@ -148,7 +150,7 @@ function ExerciseBlock({ entryIdx, compact, onToggle, onField, onAddSet, onRemov
           onClick={() => onStartTimed(i)}><Icon name="play" /></button>}
         <Check checked={s.done} onChange={() => onToggle(i)} />
       </div>
-      {prevLine(s, last && last.sets[i])}</Fragment>)}
+      {prevLine(s, prevSet(i))}</Fragment>)}
       <div style={{ height: 8 }} />
       <div className="row">
         <Button size="sm" icon="minus" disabled={entry.sets.length <= 1} onClick={onRemoveSet}>{t('Remove set')}</Button>
