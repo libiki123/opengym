@@ -198,14 +198,39 @@ export function supersetUnits(items) {
 }
 export function unitOf(units, idx) { return units.find(u => u.includes(idx)) || [idx] }
 
+// The routines the weekly schedule asks for, one id per scheduled day. Finished workouts
+// carry this list (`plan`), so changing the schedule later doesn't rewrite past weeks.
+export const weekPlan = S => Object.values(S.week || {}).filter(id => S.routines.some(r => r.id === id))
+
+// How much of the plan a week's workouts covered. The day doesn't matter, only that each
+// planned routine was done as often as it was scheduled; repeats and freestyle don't fill in.
+export function weekProgress(S, workouts, current) {
+  const stamped = current ? null : [...workouts].reverse().find(w => Array.isArray(w.plan))
+  const left = stamped ? [...stamped.plan] : weekPlan(S)
+  const need = left.length
+  let gone = 0
+  workouts.forEach(w => {
+    const i = left.indexOf(w.routineId)
+    if (i >= 0) left.splice(i, 1)
+    // Without a stamp the plan of that week is unknown. A routine deleted since then was
+    // presumably part of it, so it stands in for one of today's.
+    else if (!stamped && w.routineId && !S.routines.some(r => r.id === w.routineId)) gone++
+  })
+  const done = need - Math.max(0, left.length - gone)
+  return { done, need, full: need ? done === need : workouts.length > 0 }
+}
+
+// Weeks in a row in which every planned routine was finished. The running week adds one as
+// soon as it is complete and can't break the streak before it is over. With no weekly
+// schedule there is nothing to miss, so any workout keeps the streak.
 export function streakWeeks(S) {
   if (!S.workouts.length) return 0
-  const weeks = new Set(S.workouts.map(w => weekKey(w.d)))
+  const weeks = {}
+  S.workouts.forEach(w => { (weeks[weekKey(w.d)] ||= []).push(w) })
   let streak = 0
   const cur = new Date()
   for (let i = 0; i < 520; i++) {
-    const wk = weekKey(isoOf(cur))
-    if (weeks.has(wk)) streak++
+    if (weekProgress(S, weeks[weekKey(isoOf(cur))] || [], i === 0).full) streak++
     else if (i > 0) break
     cur.setDate(cur.getDate() - 7)
   }
