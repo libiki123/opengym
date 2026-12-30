@@ -669,6 +669,9 @@ h4.sec{
   overscroll-behavior:contain;touch-action:pan-x pan-y;will-change:transform;
 }
 :root[data-theme="light"] .sheet{background:var(--bg)}
+/* The exercise picker keeps its height while you search: a sheet that shrinks to fit "no match"
+   drops its search field behind the phone keyboard. */
+.sheet:has(> .picker-h){height:90vh}
 @keyframes sheetup{from{transform:translateY(100%)}to{transform:none}}
 .sheet .grab{width:36px;height:5px;border-radius:99px;background:var(--label-4);margin:6px auto 14px}
 .sheet h3{font-size:20px;font-weight:600;letter-spacing:-.021em;margin-bottom:14px}
