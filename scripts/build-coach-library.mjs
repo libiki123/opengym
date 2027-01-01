@@ -23,7 +23,8 @@ const src = join(root, 'frontend', 'src', 'lib', 'exercises-data.js');
 const out = join(root, 'api', 'coach', 'library.json');
 
 const { EXDB } = await import(pathToFileURL(src).href);
-const index = EXDB.map(e => ({ id: e.id, n: e.n, bp: e.bp, tg: e.tg, eq: e.eq }));
+const { EXTRA } = await import(pathToFileURL(join(dirname(src), 'exercises-extra.js')).href);
+const index = [...EXDB, ...EXTRA].map(e => ({ id: e.id, n: e.n, bp: e.bp, tg: e.tg, eq: e.eq }));
 const json = JSON.stringify({ generated_from: 'frontend/src/lib/exercises-data.js', count: index.length, exercises: index }) + '\n';
 
 if (process.argv.includes('--check')) {

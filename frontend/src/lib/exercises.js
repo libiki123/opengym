@@ -1,7 +1,10 @@
-import { EXDB } from './exercises-data.js'
+import { EXDB as DATASET } from './exercises-data.js'
+import { EXTRA } from './exercises-extra.js'
 import { t } from './i18n.js'
 
-export { EXDB }
+// The dataset is in name order; additions are slotted in rather than left at the end.
+export const EXDB = [...DATASET]
+EXTRA.forEach(x => { const i = EXDB.findIndex(e => e.n > x.n); EXDB.splice(i < 0 ? EXDB.length : i, 0, x) })
 export const EXIDX = {}
 EXDB.forEach(e => { EXIDX[e.id] = e })
 export const BODYPARTS = [...new Set(EXDB.map(e => e.bp))].sort()
